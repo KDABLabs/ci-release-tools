@@ -14,9 +14,20 @@ error_handler() {
 
 trap error_handler EXIT
 
+# Takes precedence over RUNPATH, so tools run during the build would load another Qt's libraries
+unset LD_LIBRARY_PATH
+
+USE_KDAB_PATCHES=0
+if [ "$1" = "--kdab" ]; then
+    USE_KDAB_PATCHES=1
+    shift
+fi
+
 if [ $# -ne 4 ]; then
-    echo "Usage: $0 <preset> <qt-version> <qtsrc-dir> <parent-install-dir>"
+    echo "Usage: $0 [--kdab] <preset> <qt-version> <qtsrc-dir> <parent-install-dir>"
     echo "  preset: asan, asan_ubsan, ubsan, tsan, profile, debug, or static"
+    echo "  --kdab: use the kdab/<qt-version> branch of each KDAB repo that has one,"
+    echo "          instead of upstream Qt"
     exit 1
 fi
 
@@ -55,6 +66,18 @@ build_qt_module() {
     ninja -v && ninja install && cp compile_commands.json .. && cd ..
 }
 
+checkout_upstream() {
+    local repo_dir="$1"
+    local remote="$2"
+
+    if git -C "$repo_dir" rev-parse --verify --quiet "$remote/$QT_VERSION" >/dev/null; then
+        git -C "$repo_dir" checkout -B "$QT_VERSION" "$remote/$QT_VERSION"
+    else
+        git -C "$repo_dir" checkout --detach "$QT_VERSION"
+    fi
+}
+
+KDAB_BRANCHES_USED=0
 for repo in "${KDAB_REPOS[@]}"; do
     REPO_DIR="$QTSRC_DIR/$repo"
     if [ ! -d "$REPO_DIR" ]; then
@@ -67,13 +90,18 @@ for repo in "${KDAB_REPOS[@]}"; do
         git -C $REPO_DIR fetch github
         git -C $REPO_DIR clean -fdx
     fi
-    if git -C $REPO_DIR rev-parse "origin/kdab/$QT_VERSION" -- >/dev/null 2>&1; then
+    if [ "$USE_KDAB_PATCHES" = 1 ] && git -C $REPO_DIR rev-parse --verify --quiet "origin/kdab/$QT_VERSION" >/dev/null; then
         git -C $REPO_DIR checkout -B "kdab/$QT_VERSION" "origin/kdab/$QT_VERSION"
+        KDAB_BRANCHES_USED=1
     else
-        # It's also OK to checkout an arbitrary version we don't have patches for, specially when not doing UBSAN
-        git -C $REPO_DIR checkout "$QT_VERSION"
+        checkout_upstream "$REPO_DIR" github
     fi
 done
+
+if [ "$USE_KDAB_PATCHES" = 1 ] && [ "$KDAB_BRANCHES_USED" = 0 ]; then
+    echo "Error: --kdab given, but no KDAB repo has a 'kdab/$QT_VERSION' branch"
+    exit 1
+fi
 
 for repo in "${QT_REPOS[@]}"; do
     REPO_DIR="$QTSRC_DIR/$repo"
@@ -84,11 +112,7 @@ for repo in "${QT_REPOS[@]}"; do
         git -C $REPO_DIR fetch origin
         git -C $REPO_DIR clean -fdx
     fi
-    if git -C $REPO_DIR rev-parse "origin/$QT_VERSION" -- >/dev/null 2>&1; then
-        git -C $REPO_DIR checkout -B "$QT_VERSION" "origin/$QT_VERSION"
-    else
-        git -C $REPO_DIR checkout "$QT_VERSION"
-    fi
+    checkout_upstream "$REPO_DIR" origin
 done
 
 git -C "$QTSRC_DIR/qttools" submodule update --init --recursive
