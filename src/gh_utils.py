@@ -21,6 +21,7 @@ import tarfile
 import uuid
 from utils import get_projects, repo_exists, run_command, run_command_with_output, run_command_silent, tag_for_version, get_project, get_submodule_builtin_dependencies
 import utils
+import ecm_utils
 from version_utils import is_numeric, previous_version, get_current_version_in_cmake
 from changelog_utils import get_changelog
 
@@ -571,7 +572,10 @@ def update_dependency(proj_name, dep_name, sha1, repo_path, remote, branch, owne
     if 'fetchcontent_path' in dep:
         return update_fetchcontent(proj_name, dep_name, sha1, repo_path, remote, branch, owner)
 
-    print("Dependency is neither a submodule or a FetchContent, check releasing.toml")
+    if 'vendored_ecm_path' in dep:
+        return update_vendored_ecm(proj_name, dep_name, sha1, repo_path, remote, branch, owner)
+
+    print("Dependency is neither a submodule, a FetchContent or a vendored ECM, check releasing.toml")
     return False
 
 
@@ -649,6 +653,41 @@ def update_submodule(proj_name, submodule_name, sha1, repo_path, remote, branch,
         return False
 
     return True
+
+
+def update_vendored_ecm(proj_name, dep_name, tag, repo_path, remote, branch, owner='KDAB'):
+    '''
+    Like update_submodule() but syncs the files of a vendored extra-cmake-modules with an ECM release.
+    tag defaults to the latest release.
+    '''
+    dep = get_project(proj_name)['dependencies'][dep_name]
+
+    def sync(clone_dir):
+        new_tag = tag or ecm_utils.latest_release_tag(clone_dir)
+        result = ecm_utils.sync(repo_path, clone_dir, new_tag,
+                                dep['vendored_ecm_path'], dep.get('ecm_skip', []))
+        if result is None:
+            return None
+        return new_tag, bool(result[0] or result[1])
+
+    synced = ecm_utils.with_ecm_clone(sync)
+    if not synced:
+        return False
+
+    new_tag, changed = synced
+    if not changed:
+        print(f"Already at {dep_name} {new_tag}")
+        return True
+
+    tmp_branch = checkout_randomly_named_branch(repo_path, "gh-actions")
+    if not tmp_branch:
+        return False
+
+    if not run_command(f"git -C {repo_path} add {dep['vendored_ecm_path']}"):
+        return False
+
+    commit_msg = f"\"Update {dep_name} modules to {new_tag}\""
+    return commit_and_push_pr(commit_msg, f"{owner}/{proj_name}", repo_path, remote, branch, tmp_branch)
 
 
 def commit_and_push_pr(commit_msg, gh_repo, repo_path, remote, branch, tmp_branch):

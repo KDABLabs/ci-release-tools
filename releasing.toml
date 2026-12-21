@@ -16,6 +16,11 @@
 #   Default false.
 #   Whether the release tarball includes the submodules. This is the case for submodules which are
 #   unpopular and not packaged elsewhere.
+# - dependencies.<name>.vendored_ecm_path
+#   Directory holding a vendored subset of extra-cmake-modules, e.g. "cmake/ECM". Only the files
+#   already there are updated, see src/ecm_utils.py.
+# - dependencies.<name>.ecm_skip
+#   Files under vendored_ecm_path to leave alone, e.g. local modules or files with local changes.
 
 [project]
 
@@ -77,6 +82,9 @@ last_version_supporting_qt5 = "3.2"
 submodule_path = "3rdparty/KDStateMachineEditor"
 main_branch = "master"
 
+[project.GammaRay.dependencies.ECM]
+vendored_ecm_path = "cmake/ECM"
+
 [project.KDChart]
 tag_prefix = "v"
 signed_release = true
@@ -100,6 +108,10 @@ tag_prefix = "v"
 signed_release = false
 homebrew = ["kdutils.rb"]
 main_branch = "main"
+
+[project.KDUtils.dependencies.ECM]
+vendored_ecm_path = "cmake/ECM"
+ecm_skip = ["find-modules/FindXKB.cmake"]
 
 [project.KDUtils.dependencies.KDBindings]
 fetchcontent_path = "cmake/dependencies.cmake"

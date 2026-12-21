@@ -112,6 +112,15 @@ def get_fetchcontent_builtin_dependencies(name):
     return {k: v for k, v in deps.items() if 'fetchcontent_path' in v}
 
 
+def get_vendored_ecm_builtin_dependencies(name):
+    '''
+    Like get_builtin_dependencies() but only honours vendored copies of extra-cmake-modules
+    '''
+
+    deps = get_builtin_dependencies(name)
+    return {k: v for k, v in deps.items() if 'vendored_ecm_path' in v}
+
+
 def download_file_as_string(filename):
     '''
     Downloads a file and returns it as a string
