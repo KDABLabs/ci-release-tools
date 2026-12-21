@@ -4,14 +4,16 @@
 # SPDX-License-Identifier: MIT
 #
 
-# Prints and updates dependency versions for submodules/fetchcontent
+# Prints and updates dependency versions for submodules/fetchcontent/vendored ECM
 # Example, called by github to print:
 # Print dependencies:
 # ./src/update_dependencies.py --print-dependency-versions --proj-name KDStateMachineEditor --repo-path ../KDStateMachineEditor
 # ./src/update_dependencies.py --update-dependency kdalgorithms --repo-path ../knut --proj-name Knut
 
 import argparse
+import ecm_utils
 import gh_utils
+import utils
 
 
 def print_dependencies(proj_name, repo_path):
@@ -50,7 +52,19 @@ def print_dependencies(proj_name, repo_path):
 
         if versions:
             print("::endgroup::")
-    else:
+
+    ecm_deps = utils.get_vendored_ecm_builtin_dependencies(proj_name)
+    for name, dep in ecm_deps.items():
+        print(f"::group::{name}")
+
+        def print_states(clone_dir, dep=dep):
+            tag = ecm_utils.latest_release_tag(clone_dir)
+            ecm_utils.print_states(ecm_utils.file_states(
+                repo_path, clone_dir, tag, dep['vendored_ecm_path'], dep.get('ecm_skip', [])), tag)
+        ecm_utils.with_ecm_clone(print_states)
+        print("::endgroup::")
+
+    if not versions and not ecm_deps:
         print(
             f"::warning::No dependencies found for {proj_name} in {repo_path}")
 
@@ -78,7 +92,7 @@ parser.add_argument('--owner', metavar='<owner>',
                     help="Repo owner, usually KDAB", required=False, default='KDAB')
 
 parser.add_argument('--sha1', metavar='<sha1, tag or branch>',
-                    help="Sha tag or branch, defaults to latest", dest='new_sha1', required=False)
+                    help="Sha tag or branch, defaults to latest. For a vendored ECM, an ECM tag", dest='new_sha1', required=False)
 
 args = parser.parse_args()
 
