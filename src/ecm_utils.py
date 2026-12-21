@@ -267,6 +267,10 @@ def sync(repo_path, clone_dir, tag, ecm_path=DEFAULT_ECM_PATH, skip=()):
     Refuses, changing nothing, if a file has local changes or doesn't exist upstream: the copy would lose them.
     Returns (changed, added) lists of paths relative to ecm_path, or None on refusal.
     '''
+    if not _git(clone_dir, 'rev-parse', '--verify', '--quiet', f"refs/tags/{tag}", check=False):
+        print(f"::error::{tag} is not an ECM tag")
+        return None
+
     states = file_states(repo_path, clone_dir, tag, ecm_path, skip)
     blockers = [s for s in states if s['state'] in (MODIFIED, NOT_UPSTREAM)]
     if blockers:
