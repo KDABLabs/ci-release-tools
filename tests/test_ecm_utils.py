@@ -65,3 +65,25 @@ def test_skipped_file_is_not_added_back(tmp_path):
                             'modules/ECMVersionHeader.h.in'])
     assert result == (['modules/ECMSetupVersion.cmake'], [])
     assert patched.read_text() == 'patched\n'
+
+
+def test_describe_sync():
+    states = [
+        {'path': 'modules/ECMQueryQt.cmake',
+            'state': ecm_utils.OUTDATED, 'since': 'v6.3.0'},
+        {'path': 'modules/ECMSetupVersion.cmake',
+            'state': ecm_utils.CURRENT, 'since': None},
+        {'path': 'modules/ECMVersionHeader.h.in',
+            'state': ecm_utils.SKIPPED, 'since': None},
+    ]
+    body = ecm_utils.describe_sync(
+        states, ['modules/QtVersionOption.cmake'], 'v6.33.0')
+    assert body.splitlines() == [
+        'Updates the modules vendored in `cmake/ECM` to ECM '
+        '[v6.33.0](https://invent.kde.org/frameworks/extra-cmake-modules/-/tree/v6.33.0):',
+        '',
+        '- `modules/ECMQueryQt.cmake`, from v6.3.0',
+        '- `modules/QtVersionOption.cmake`, added: a vendored module now includes it',
+        '',
+        'Left alone, as configured in `ecm_skip`: `modules/ECMVersionHeader.h.in`',
+    ]

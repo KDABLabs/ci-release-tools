@@ -664,17 +664,23 @@ def update_vendored_ecm(proj_name, dep_name, tag, repo_path, remote, branch, own
 
     def sync(clone_dir):
         new_tag = tag or ecm_utils.latest_release_tag(clone_dir)
-        result = ecm_utils.sync(repo_path, clone_dir, new_tag,
-                                dep['vendored_ecm_path'], dep.get('ecm_skip', []))
+        sync_args = (repo_path, clone_dir, new_tag,
+                     dep['vendored_ecm_path'], dep.get('ecm_skip', []))
+        states = ecm_utils.file_states(
+            *sync_args) if ecm_utils.is_tag(clone_dir, new_tag) else []
+        result = ecm_utils.sync(*sync_args)
         if result is None:
             return None
-        return new_tag, bool(result[0] or result[1])
+        changed, added = result
+        body = ecm_utils.describe_sync(
+            states, added, new_tag, dep['vendored_ecm_path'])
+        return new_tag, bool(changed or added), body
 
     synced = ecm_utils.with_ecm_clone(sync)
     if not synced:
         return False
 
-    new_tag, changed = synced
+    new_tag, changed, body = synced
     if not changed:
         print(f"Already at {dep_name} {new_tag}")
         return True
@@ -687,10 +693,12 @@ def update_vendored_ecm(proj_name, dep_name, tag, repo_path, remote, branch, own
         return False
 
     commit_msg = f"\"Update {dep_name} modules to {new_tag}\""
-    return commit_and_push_pr(commit_msg, f"{owner}/{proj_name}", repo_path, remote, branch, tmp_branch)
+    return commit_and_push_pr(commit_msg, f"{owner}/{proj_name}", repo_path, remote, branch, tmp_branch,
+                              f"{body}\n\nAutomatically created via GH action.")
 
 
-def commit_and_push_pr(commit_msg, gh_repo, repo_path, remote, branch, tmp_branch):
+def commit_and_push_pr(commit_msg, gh_repo, repo_path, remote, branch, tmp_branch,
+                       body="Automatically created via GH action."):
     if not run_command(f"git -C {repo_path} commit --author \"KDAB GitHub Actions <gh@kdab>\" -m {commit_msg}"):
         return False
 
@@ -700,7 +708,7 @@ def commit_and_push_pr(commit_msg, gh_repo, repo_path, remote, branch, tmp_branc
     if not run_command(f"git -C {repo_path} push --set-upstream {remote} {tmp_branch}"):
         return False
 
-    if not run_command(f"gh pr create -R {gh_repo} --base {branch} -H {tmp_branch} --title {commit_msg} --body \"Automatically created via GH action.\""):
+    if not run_command(f"gh pr create -R {gh_repo} --base {branch} -H {tmp_branch} --title {commit_msg} --body {shlex.quote(body)}"):
         return False
 
     return True

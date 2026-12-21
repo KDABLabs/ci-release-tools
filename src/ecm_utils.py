@@ -78,6 +78,10 @@ def latest_release_tag(clone_dir):
     return max(found, key=version_tuple)
 
 
+def is_tag(clone_dir, tag):
+    return bool(_git(clone_dir, 'rev-parse', '--verify', '--quiet', f"refs/tags/{tag}", check=False))
+
+
 def vendored_files(ecm_dir):
     '''
     Returns the files vendored under ecm_dir, relative to it, for example 'modules/ECMQueryQt.cmake'
@@ -267,7 +271,7 @@ def sync(repo_path, clone_dir, tag, ecm_path=DEFAULT_ECM_PATH, skip=()):
     Refuses, changing nothing, if a file has local changes or doesn't exist upstream: the copy would lose them.
     Returns (changed, added) lists of paths relative to ecm_path, or None on refusal.
     '''
-    if not _git(clone_dir, 'rev-parse', '--verify', '--quiet', f"refs/tags/{tag}", check=False):
+    if not is_tag(clone_dir, tag):
         print(f"::error::{tag} is not an ECM tag")
         return None
 
@@ -290,6 +294,22 @@ def sync(repo_path, clone_dir, tag, ecm_path=DEFAULT_ECM_PATH, skip=()):
     _write_upstream_files(clone_dir, tag, os.path.join(
         repo_path, ecm_path), to_copy)
     return [p for p in to_copy if p not in added], added
+
+
+def describe_sync(states, added, tag, ecm_path=DEFAULT_ECM_PATH):
+    '''
+    Markdown summary of a sync, for a pull request: states as file_states() returned them before the sync,
+    added as sync() returned it.
+    '''
+    lines = [f"Updates the modules vendored in `{ecm_path}` to ECM "
+             f"[{tag}]({ECM_REPO.removesuffix('.git')}/-/tree/{tag}):", ""]
+    lines += [f"- `{s['path']}`, from {s['since']}" for s in states if s['state'] == OUTDATED]
+    lines += [f"- `{path}`, added: a vendored module now includes it" for path in added]
+    skipped = [s['path'] for s in states if s['state'] == SKIPPED]
+    if skipped:
+        lines += ["", "Left alone, as configured in `ecm_skip`: " +
+                  ", ".join(f"`{p}`" for p in skipped)]
+    return "\n".join(lines)
 
 
 def with_ecm_clone(callback):
