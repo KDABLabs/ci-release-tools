@@ -50,6 +50,11 @@ homebrew = ["kddockwidgets-qt6.rb"]
 main_branch = "main"
 has_version_txt = true
 
+[project.KDDockWidgets.dependencies.ECM]
+vendored_ecm_path = "cmake/ECM"
+# KDAB changes: a _VERSION_CHECK macro, and a note that the license covers only the ECM modules
+ecm_skip = ["modules/ECMVersionHeader.h.in", "modules/BSD-3-Clause.txt"]
+
 [project.KDStateMachineEditor]
 has_version_txt = true
 tag_prefix = "v"
